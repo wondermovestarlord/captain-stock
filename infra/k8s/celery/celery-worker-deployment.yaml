@@ -1,0 +1,194 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker-realtime
+  namespace: development
+  labels:
+    app: celery-worker
+    queue: realtime
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: celery-worker
+      queue: realtime
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+        queue: realtime
+    spec:
+      containers:
+        - name: celery-worker
+          image: trading-system-backend:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - src.core.celery_app
+            - worker
+            - --loglevel=INFO
+            - -Q
+            - realtime
+            - --concurrency=4
+          envFrom:
+            - configMapRef:
+                name: celery-config
+            - secretRef:
+                name: celery-secrets
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            exec:
+              command:
+                - celery
+                - -A
+                - src.core.celery_app
+                - inspect
+                - ping
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker-indicators
+  namespace: development
+  labels:
+    app: celery-worker
+    queue: indicators
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: celery-worker
+      queue: indicators
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+        queue: indicators
+    spec:
+      containers:
+        - name: celery-worker
+          image: trading-system-backend:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - src.core.celery_app
+            - worker
+            - --loglevel=INFO
+            - -Q
+            - indicators
+            - --concurrency=2
+          envFrom:
+            - configMapRef:
+                name: celery-config
+            - secretRef:
+                name: celery-secrets
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "300m"
+            limits:
+              memory: "1Gi"
+              cpu: "800m"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker-ai
+  namespace: development
+  labels:
+    app: celery-worker
+    queue: ai
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: celery-worker
+      queue: ai
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+        queue: ai
+    spec:
+      containers:
+        - name: celery-worker
+          image: trading-system-backend:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - src.core.celery_app
+            - worker
+            - --loglevel=INFO
+            - -Q
+            - ai
+            - --concurrency=2
+          envFrom:
+            - configMapRef:
+                name: celery-config
+            - secretRef:
+                name: celery-secrets
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "300m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker-default
+  namespace: development
+  labels:
+    app: celery-worker
+    queue: default
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: celery-worker
+      queue: default
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+        queue: default
+    spec:
+      containers:
+        - name: celery-worker
+          image: trading-system-backend:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - src.core.celery_app
+            - worker
+            - --loglevel=INFO
+            - -Q
+            - default
+            - --concurrency=4
+          envFrom:
+            - configMapRef:
+                name: celery-config
+            - secretRef:
+                name: celery-secrets
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

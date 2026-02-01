@@ -1,0 +1,33 @@
+# Database Migration Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migration
+  namespace: development
+spec:
+  template:
+    spec:
+      containers:
+        - name: migration
+          image: postgres:15-alpine
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Running migration..."
+              PGPASSWORD=$POSTGRES_PASSWORD psql -h postgres-service -U $POSTGRES_USER -d $POSTGRES_DB -f /migrations/001_initial_schema.sql
+              echo "Migration completed!"
+          envFrom:
+            - configMapRef:
+                name: postgres-config
+            - secretRef:
+                name: postgres-secret
+          volumeMounts:
+            - name: migration-scripts
+              mountPath: /migrations
+      restartPolicy: Never
+      volumes:
+        - name: migration-scripts
+          configMap:
+            name: migration-scripts
+  backoffLimit: 3

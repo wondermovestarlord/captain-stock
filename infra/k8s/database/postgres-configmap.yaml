@@ -1,0 +1,29 @@
+# PostgreSQL + TimescaleDB Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+  namespace: development
+data:
+  # PostgreSQL 설정
+  POSTGRES_DB: trading_system
+  POSTGRES_USER: trading_admin
+  
+  # TimescaleDB 초기화 스크립트
+  init-timescaledb.sql: |
+    -- TimescaleDB extension 설치
+    CREATE EXTENSION IF NOT EXISTS timescaledb;
+    
+    -- 타임존 설정 (UTC)
+    SET timezone = 'UTC';
+    
+    -- 성능 최적화 설정
+    ALTER SYSTEM SET shared_preload_libraries = 'timescaledb';
+    ALTER SYSTEM SET max_connections = '100';
+    ALTER SYSTEM SET shared_buffers = '256MB';
+    ALTER SYSTEM SET work_mem = '16MB';
+    ALTER SYSTEM SET maintenance_work_mem = '512MB';
+    ALTER SYSTEM SET effective_cache_size = '1GB';
+    
+    -- TimescaleDB 튜닝
+    ALTER SYSTEM SET timescaledb.max_background_workers = 8;

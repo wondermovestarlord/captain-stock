@@ -1,0 +1,265 @@
+# Alertmanager Deployment for Ultimate Trading System
+# Slack 웹훅 통합 알림 관리
+---
+# Alertmanager ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+  labels:
+    app: alertmanager
+data:
+  alertmanager.yml: |
+    global:
+      # 기본 리졸브 타임아웃
+      resolve_timeout: 5m
+
+      # Slack 웹훅 URL (Secret으로 대체 가능)
+      slack_api_url_file: '/etc/alertmanager/secrets/slack-webhook-url'
+
+    # 알림 라우팅 규칙
+    route:
+      # 기본 수신자
+      receiver: 'slack-notifications'
+
+      # 그룹화 기준
+      group_by: ['alertname', 'severity']
+
+      # 그룹 대기 시간 (첫 알림 전)
+      group_wait: 30s
+
+      # 그룹 간격 (동일 그룹 재알림 간격)
+      group_interval: 5m
+
+      # 반복 간격 (동일 알림 반복)
+      repeat_interval: 4h
+
+      # 하위 라우팅 규칙
+      routes:
+        # Critical 알림 - 즉시 전송
+        - match:
+            severity: critical
+          receiver: 'slack-critical'
+          group_wait: 10s
+          repeat_interval: 1h
+          continue: true
+
+        # Warning 알림 - 일반 전송
+        - match:
+            severity: warning
+          receiver: 'slack-warnings'
+          group_wait: 1m
+          repeat_interval: 4h
+
+        # Info 알림 - 낮은 우선순위
+        - match:
+            severity: info
+          receiver: 'slack-info'
+          group_wait: 5m
+          repeat_interval: 12h
+
+    # 수신자 설정
+    receivers:
+      # 기본 Slack 알림
+      - name: 'slack-notifications'
+        slack_configs:
+          - channel: '#trading-alerts'
+            username: 'AlertManager'
+            icon_emoji: ':warning:'
+            send_resolved: true
+            title: '{{ template "slack.title" . }}'
+            text: '{{ template "slack.text" . }}'
+            actions:
+              - type: button
+                text: 'View in Grafana'
+                url: 'https://grafana.trading.example.com/explore'
+              - type: button
+                text: 'Silence Alert'
+                url: '{{ template "slack.silence_url" . }}'
+
+      # Critical 알림 (별도 채널)
+      - name: 'slack-critical'
+        slack_configs:
+          - channel: '#trading-critical'
+            username: 'AlertManager'
+            icon_emoji: ':rotating_light:'
+            color: 'danger'
+            send_resolved: true
+            title: ':fire: CRITICAL: {{ .GroupLabels.alertname }}'
+            text: |
+              *Severity:* {{ .CommonLabels.severity | toUpper }}
+              *Cluster:* {{ .CommonLabels.cluster }}
+              *Affected:* {{ range .Alerts }}{{ .Labels.instance }}{{ end }}
+
+              *Description:*
+              {{ range .Alerts }}
+              {{ .Annotations.description }}
+              {{ end }}
+
+              *Actions:*
+              - Check system status immediately
+              - Review logs in Grafana
+            actions:
+              - type: button
+                text: 'View Dashboard'
+                url: 'https://grafana.trading.example.com/d/api-performance'
+                style: 'danger'
+
+      # Warning 알림
+      - name: 'slack-warnings'
+        slack_configs:
+          - channel: '#trading-warnings'
+            username: 'AlertManager'
+            icon_emoji: ':warning:'
+            color: 'warning'
+            send_resolved: true
+            title: ':warning: {{ .GroupLabels.alertname }}'
+            text: |
+              *Severity:* {{ .CommonLabels.severity }}
+              *Count:* {{ len .Alerts }}
+
+              {{ range .Alerts }}
+              • {{ .Labels.instance }}: {{ .Annotations.summary }}
+              {{ end }}
+
+      # Info 알림
+      - name: 'slack-info'
+        slack_configs:
+          - channel: '#trading-info'
+            username: 'AlertManager'
+            icon_emoji: ':information_source:'
+            color: 'good'
+            send_resolved: false
+            title: ':information_source: {{ .GroupLabels.alertname }}'
+            text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+
+    # Inhibit 규칙 (알림 억제)
+    inhibit_rules:
+      # Critical이 발생하면 동일 인스턴스의 Warning 억제
+      - source_match:
+          severity: 'critical'
+        target_match:
+          severity: 'warning'
+        equal: ['alertname', 'instance']
+
+      # Critical이 발생하면 Info 억제
+      - source_match:
+          severity: 'critical'
+        target_match:
+          severity: 'info'
+        equal: ['alertname']
+
+  # 템플릿 파일
+  templates.tmpl: |
+    {{ define "slack.title" }}
+    [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .GroupLabels.alertname }}
+    {{ end }}
+
+    {{ define "slack.text" }}
+    {{ range .Alerts }}
+    *Alert:* {{ .Labels.alertname }}
+    *Severity:* {{ .Labels.severity }}
+    *Instance:* {{ .Labels.instance }}
+    *Summary:* {{ .Annotations.summary }}
+    *Description:* {{ .Annotations.description }}
+    {{ end }}
+    {{ end }}
+
+    {{ define "slack.silence_url" }}
+    https://alertmanager.trading.example.com/#/silences/new?filter=%7Balertname%3D%22{{ .GroupLabels.alertname }}%22%7D
+    {{ end }}
+---
+# Alertmanager Secret (Slack Webhook URL)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: alertmanager-secrets
+  namespace: monitoring
+type: Opaque
+stringData:
+  # 실제 배포 시 실제 Slack Webhook URL로 교체
+  slack-webhook-url: "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+---
+# Alertmanager Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: monitoring
+  labels:
+    app: alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.26.0
+          args:
+            - '--config.file=/etc/alertmanager/alertmanager.yml'
+            - '--storage.path=/alertmanager'
+            - '--web.external-url=https://alertmanager.trading.example.com'
+            - '--cluster.listen-address='
+          ports:
+            - containerPort: 9093
+              name: http
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+            - name: secrets
+              mountPath: /etc/alertmanager/secrets
+              readOnly: true
+            - name: alertmanager-data
+              mountPath: /alertmanager
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9093
+            initialDelaySeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9093
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+      volumes:
+        - name: config
+          configMap:
+            name: alertmanager-config
+        - name: secrets
+          secret:
+            secretName: alertmanager-secrets
+        - name: alertmanager-data
+          emptyDir: {}
+---
+# Alertmanager Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: monitoring
+  labels:
+    app: alertmanager
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9093
+      targetPort: 9093
+      name: http
+  selector:
+    app: alertmanager

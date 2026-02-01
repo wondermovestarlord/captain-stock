@@ -1,0 +1,10 @@
+# Kustomize base configuration
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespaces.yaml
+
+commonLabels:
+  app.kubernetes.io/name: ultimate-trading-system
+  app.kubernetes.io/managed-by: kustomize

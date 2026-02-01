@@ -1,0 +1,50 @@
+{
+  "version": "4.0",
+  "checkpoints": [
+    {
+      "timestamp": "2026-02-01T01:03:23Z",
+      "session_id": "fb69eef1-1a46-48e3-b826-4c1b585511ad",
+      "transcript_path": "/home/wondermove/.claude/projects/-home-wondermove-claude-projects-stock/fb69eef1-1a46-48e3-b826-4c1b585511ad.jsonl",
+      "current_work": null,
+      "completed_phases": [],
+      "plans_tree": "",
+      "summary": "작업 없음"
+    },
+    {
+      "timestamp": "2026-02-01T01:42:09Z",
+      "session_id": "fb69eef1-1a46-48e3-b826-4c1b585511ad",
+      "transcript_path": "/home/wondermove/.claude/projects/-home-wondermove-claude-projects-stock/fb69eef1-1a46-48e3-b826-4c1b585511ad.jsonl",
+      "current_work": null,
+      "completed_phases": [],
+      "plans_tree": "",
+      "summary": "작업 없음"
+    },
+    {
+      "timestamp": "2026-02-01T02:12:16Z",
+      "session_id": "fb69eef1-1a46-48e3-b826-4c1b585511ad",
+      "transcript_path": "/home/wondermove/.claude/projects/-home-wondermove-claude-projects-stock/fb69eef1-1a46-48e3-b826-4c1b585511ad.jsonl",
+      "current_work": null,
+      "completed_phases": [],
+      "plans_tree": "",
+      "summary": "작업 없음"
+    },
+    {
+      "timestamp": "2026-02-01T02:45:21Z",
+      "session_id": "fb69eef1-1a46-48e3-b826-4c1b585511ad",
+      "transcript_path": "/home/wondermove/.claude/projects/-home-wondermove-claude-projects-stock/fb69eef1-1a46-48e3-b826-4c1b585511ad.jsonl",
+      "current_work": null,
+      "completed_phases": [],
+      "plans_tree": "",
+      "summary": "작업 없음"
+    },
+    {
+      "timestamp": "2026-02-01T03:16:01Z",
+      "session_id": "fb69eef1-1a46-48e3-b826-4c1b585511ad",
+      "transcript_path": "/home/wondermove/.claude/projects/-home-wondermove-claude-projects-stock/fb69eef1-1a46-48e3-b826-4c1b585511ad.jsonl",
+      "current_work": null,
+      "completed_phases": [],
+      "plans_tree": "",
+      "summary": "작업 없음"
+    }
+  ]
+}

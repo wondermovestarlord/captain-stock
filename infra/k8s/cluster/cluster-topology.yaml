@@ -1,0 +1,218 @@
+###############################################################################
+# Kubernetes Cluster Topology Configuration
+#
+# Purpose: Document the cluster architecture and node configuration
+# This is a declarative specification of the cluster topology for reference.
+#
+# NOTE: This file is for documentation purposes. In production, nodes are
+# typically provisioned by cloud providers (EKS, GKE, AKS) or infrastructure
+# tools (Terraform, Pulumi, kubeadm).
+#
+# Cluster Specification:
+# - 3 nodes total
+# - 1 Master node (control plane + worker)
+# - 2 Worker nodes
+# - Each node: 4 vCPU, 16GB RAM, 100GB SSD
+#
+# Author: Ultimate Trading System Team
+# Version: 1.0
+# Date: 2026-02-01
+#
+# Acceptance Criteria: TASK-001 AC 1
+###############################################################################
+
+---
+# Cluster Configuration (Metadata)
+# This represents the desired cluster state
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-topology
+  namespace: kube-system
+  labels:
+    component: cluster-config
+    managed-by: kubectl
+data:
+  # Cluster metadata
+  cluster-name: "ultimate-trading-cluster"
+  cluster-version: "1.28+"
+  total-nodes: "3"
+  node-architecture: "amd64"
+  container-runtime: "containerd"
+
+  # Node topology
+  topology.json: |
+    {
+      "cluster": {
+        "name": "ultimate-trading-cluster",
+        "version": "1.28+",
+        "nodes": [
+          {
+            "name": "master-node-01",
+            "role": "master,worker",
+            "vcpu": 4,
+            "memory": "16Gi",
+            "storage": "100Gi",
+            "zone": "us-east-1a",
+            "labels": {
+              "node-role.kubernetes.io/master": "",
+              "node-role.kubernetes.io/worker": "",
+              "workload": "control-plane,application"
+            },
+            "taints": []
+          },
+          {
+            "name": "worker-node-01",
+            "role": "worker",
+            "vcpu": 4,
+            "memory": "16Gi",
+            "storage": "100Gi",
+            "zone": "us-east-1b",
+            "labels": {
+              "node-role.kubernetes.io/worker": "",
+              "workload": "application,database"
+            },
+            "taints": []
+          },
+          {
+            "name": "worker-node-02",
+            "role": "worker",
+            "vcpu": 4,
+            "memory": "16Gi",
+            "storage": "100Gi",
+            "zone": "us-east-1c",
+            "labels": {
+              "node-role.kubernetes.io/worker": "",
+              "workload": "application,celery"
+            },
+            "taints": []
+          }
+        ]
+      }
+    }
+
+  # Workload distribution strategy
+  workload-distribution.md: |
+    # Workload Distribution Strategy
+
+    ## Node 1: Master + Worker (control-plane,application)
+    - Kubernetes Control Plane (apiserver, scheduler, controller-manager)
+    - NGINX Ingress Controller
+    - FastAPI Pods (3 replicas)
+    - Redis Sentinel (Primary)
+
+    ## Node 2: Worker (application,database)
+    - FastAPI Pods (3 replicas)
+    - Celery Worker Pods (10 replicas)
+    - PostgreSQL Primary StatefulSet
+
+    ## Node 3: Worker (application,celery)
+    - FastAPI Pods (3 replicas)
+    - Celery Worker Pods (10 replicas)
+    - PostgreSQL Replica StatefulSet (Read-only)
+
+    ## Pod Anti-Affinity Rules
+    - FastAPI pods spread across all 3 nodes (podAntiAffinity)
+    - Database replicas on different nodes
+    - Celery workers distributed evenly
+
+---
+# Node Labels (Applied via kubectl)
+# These labels are used for pod scheduling and affinity rules
+#
+# Apply with:
+# kubectl label nodes master-node-01 workload=control-plane,application
+# kubectl label nodes worker-node-01 workload=application,database
+# kubectl label nodes worker-node-02 workload=application,celery
+#
+# Verification:
+# kubectl get nodes --show-labels
+
+---
+# PriorityClass for critical components
+# Ensures critical services run even under resource pressure
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: critical-priority
+value: 1000000000
+globalDefault: false
+description: "Priority class for critical components (ingress, databases)"
+
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-priority
+value: 1000000
+globalDefault: false
+description: "Priority class for production application pods"
+
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: normal-priority
+value: 1000
+globalDefault: true
+description: "Default priority class for standard workloads"
+
+---
+# StorageClass for persistent volumes
+# Uses SSD-backed storage for databases and high-performance workloads
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast-ssd
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: kubernetes.io/aws-ebs  # Change based on cloud provider
+parameters:
+  type: gp3                          # AWS EBS GP3 (SSD)
+  fsType: ext4
+  iopsPerGB: "50"
+  throughput: "125"
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+
+---
+# Example: Node Selector for Database pods
+# This ensures PostgreSQL runs on nodes with database workload label
+#
+# Usage in Pod spec:
+# spec:
+#   nodeSelector:
+#     workload: database
+#   affinity:
+#     podAntiAffinity:
+#       requiredDuringSchedulingIgnoredDuringExecution:
+#       - labelSelector:
+#           matchLabels:
+#             app: postgresql
+#         topologyKey: kubernetes.io/hostname
+
+---
+# Cluster Autoscaler Configuration (Optional)
+# For cloud environments, configure cluster autoscaling
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-autoscaler-config
+  namespace: kube-system
+data:
+  # Node group configuration
+  min-nodes: "3"
+  max-nodes: "10"
+  scale-down-enabled: "true"
+  scale-down-delay-after-add: "10m"
+  scale-down-unneeded-time: "10m"
+
+  # Resource thresholds
+  cpu-scale-up-threshold: "70%"
+  memory-scale-up-threshold: "80%"
+
+  # Note: Actual autoscaler deployment varies by cloud provider
+  # AWS EKS: eksctl create nodegroup --asg-access
+  # GCP GKE: gcloud container clusters update --enable-autoscaling
+  # Azure AKS: az aks nodepool update --enable-cluster-autoscaler

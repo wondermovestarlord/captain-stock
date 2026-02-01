@@ -1,0 +1,313 @@
+###############################################################################
+# cert-manager Installation and Let's Encrypt Configuration
+#
+# Purpose: Automated SSL/TLS certificate management using Let's Encrypt
+# Features:
+# - Automatic certificate issuance and renewal
+# - TLS 1.3 enforcement
+# - Wildcard certificate support
+# - HTTP-01 and DNS-01 challenge support
+#
+# Installation Steps:
+# 1. Install cert-manager CRDs and controller
+# 2. Create ClusterIssuer for Let's Encrypt
+# 3. Create Certificate resource
+#
+# Prerequisites:
+# kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.0/cert-manager.yaml
+#
+# Author: Ultimate Trading System Team
+# Version: 1.0
+# Date: 2026-02-01
+#
+# Acceptance Criteria: TASK-001 AC 3
+###############################################################################
+
+---
+# ClusterIssuer for Let's Encrypt Production
+# Uses ACME protocol to automatically issue certificates
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/component: clusterissuer
+spec:
+  acme:
+    # Let's Encrypt production server
+    server: https://acme-v02.api.letsencrypt.org/directory
+
+    # Email for certificate expiration notifications
+    email: admin@trading-system.example.com
+
+    # Secret to store ACME account private key
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+
+    # HTTP-01 challenge solver
+    # Uses Ingress controller to respond to ACME challenges
+    solvers:
+    - http01:
+        ingress:
+          class: nginx
+          podTemplate:
+            metadata:
+              labels:
+                app: cert-manager-solver
+            spec:
+              nodeSelector:
+                kubernetes.io/os: linux
+
+---
+# ClusterIssuer for Let's Encrypt Staging (for testing)
+# Use this for development/testing to avoid rate limits
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/component: clusterissuer
+spec:
+  acme:
+    # Let's Encrypt staging server (higher rate limits, untrusted certs)
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+
+    email: admin@trading-system.example.com
+
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+
+    solvers:
+    - http01:
+        ingress:
+          class: nginx
+
+---
+# Self-Signed ClusterIssuer (for local development)
+# Generates self-signed certificates when no domain is available
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-issuer
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/component: clusterissuer
+spec:
+  selfSigned: {}
+
+---
+# Example Certificate for Production namespace
+# This certificate is automatically issued and renewed by cert-manager
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trading-system-tls
+  namespace: production
+  labels:
+    app.kubernetes.io/name: trading-system
+    environment: production
+spec:
+  # Secret name where certificate will be stored
+  secretName: trading-system-tls-secret
+
+  # Certificate duration (90 days, Let's Encrypt default)
+  duration: 2160h  # 90 days
+
+  # Renew certificate 30 days before expiration
+  renewBefore: 720h  # 30 days
+
+  # Subject Alternative Names (SANs)
+  # Replace with your actual domain names
+  dnsNames:
+    - trading.example.com
+    - www.trading.example.com
+    - api.trading.example.com
+
+  # Issuer reference
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+  # Private key configuration
+  privateKey:
+    algorithm: RSA
+    encoding: PKCS1
+    size: 4096
+    rotationPolicy: Always
+
+  # Certificate usage
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+
+---
+# Example Certificate for Staging namespace
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trading-system-staging-tls
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: trading-system
+    environment: staging
+spec:
+  secretName: trading-system-staging-tls-secret
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - staging.trading.example.com
+    - api-staging.trading.example.com
+  issuerRef:
+    name: letsencrypt-staging  # Use staging for non-production
+    kind: ClusterIssuer
+    group: cert-manager.io
+  privateKey:
+    algorithm: RSA
+    encoding: PKCS1
+    size: 2048
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+
+---
+# Example Ingress with TLS 1.3 enforcement
+# This Ingress uses the certificate created above
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trading-system-ingress
+  namespace: production
+  labels:
+    app.kubernetes.io/name: trading-system
+    environment: production
+  annotations:
+    # TLS configuration
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-protocols: "TLSv1.3"
+    nginx.ingress.kubernetes.io/ssl-ciphers: "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
+
+    # Security headers
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/hsts: "true"
+    nginx.ingress.kubernetes.io/hsts-max-age: "31536000"
+    nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
+    nginx.ingress.kubernetes.io/hsts-preload: "true"
+
+    # Rate limiting (100 requests per minute per IP)
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-rpm: "100"
+
+    # WebSocket support
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "trading-system-ws"
+
+    # CORS (adjust as needed)
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://trading.example.com"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - trading.example.com
+    - www.trading.example.com
+    - api.trading.example.com
+    secretName: trading-system-tls-secret  # Managed by cert-manager
+  rules:
+  # Frontend (Next.js)
+  - host: trading.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: frontend-service
+            port:
+              number: 3000
+  # API (FastAPI)
+  - host: api.trading.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: backend-service
+            port:
+              number: 8000
+
+---
+# ConfigMap for certificate monitoring alerts
+# Use with Prometheus AlertManager
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cert-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/component: monitoring
+data:
+  cert-alerts.yaml: |
+    groups:
+    - name: certificate-expiration
+      interval: 1h
+      rules:
+      # Alert if certificate expires in less than 7 days
+      - alert: CertificateExpiringSoon
+        expr: certmanager_certificate_expiration_timestamp_seconds - time() < 604800
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Certificate {{ $labels.name }} expiring soon"
+          description: "Certificate {{ $labels.name }} in namespace {{ $labels.namespace }} expires in less than 7 days"
+
+      # Alert if certificate expires in less than 24 hours
+      - alert: CertificateExpiringSoonCritical
+        expr: certmanager_certificate_expiration_timestamp_seconds - time() < 86400
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Certificate {{ $labels.name }} expiring in 24 hours"
+          description: "Certificate {{ $labels.name }} in namespace {{ $labels.namespace }} expires in less than 24 hours"
+
+      # Alert if certificate renewal fails
+      - alert: CertificateRenewalFailed
+        expr: certmanager_certificate_ready_status{condition="False"} == 1
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "Certificate {{ $labels.name }} renewal failed"
+          description: "Certificate {{ $labels.name }} in namespace {{ $labels.namespace }} failed to renew"
+
+---
+# Service Monitor for cert-manager metrics (Prometheus)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/component: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cert-manager
+  endpoints:
+  - port: tcp-prometheus-servicemonitor
+    interval: 60s
+    scrapeTimeout: 30s

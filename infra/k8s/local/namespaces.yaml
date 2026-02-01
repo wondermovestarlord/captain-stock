@@ -1,0 +1,196 @@
+###############################################################################
+# Kubernetes Namespaces Configuration (Local Development)
+#
+# Purpose: Create namespaces for local development environment
+# - development: Active development workloads
+# - staging: Pre-production testing
+# - production: Production-like testing
+#
+# Differences from production:
+# - Lower resource quotas (2 CPU / 4GB RAM per namespace)
+# - Relaxed network policies
+# - Simpler configuration
+#
+# Author: Ultimate Trading System Team
+# Version: 1.0
+# Date: 2026-02-01
+###############################################################################
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: development
+  labels:
+    environment: development
+    team: trading-system
+    managed-by: kubectl
+  annotations:
+    description: "Local development environment"
+    contact: "dev@trading-system.local"
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+  labels:
+    environment: staging
+    team: trading-system
+    managed-by: kubectl
+  annotations:
+    description: "Local staging environment for pre-production testing"
+    contact: "dev@trading-system.local"
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: production
+  labels:
+    environment: production
+    team: trading-system
+    managed-by: kubectl
+  annotations:
+    description: "Local production-like environment for testing"
+    contact: "dev@trading-system.local"
+
+---
+# Resource Quotas for Development namespace
+# Lower limits suitable for local development
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: development-quota
+  namespace: development
+spec:
+  hard:
+    # Compute resources (suitable for Docker Desktop / minikube)
+    requests.cpu: "2"           # 2 CPU cores total
+    requests.memory: "4Gi"      # 4GB RAM total
+    limits.cpu: "4"             # Burst up to 4 cores
+    limits.memory: "8Gi"        # Burst up to 8GB RAM
+
+    # Object counts
+    pods: "30"                  # Max 30 pods
+    services: "20"              # Max 20 services
+    persistentvolumeclaims: "10" # Max 10 PVCs
+
+---
+# Resource Quotas for Staging namespace
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: staging-quota
+  namespace: staging
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: "2Gi"
+    limits.cpu: "2"
+    limits.memory: "4Gi"
+    pods: "20"
+    services: "10"
+    persistentvolumeclaims: "5"
+
+---
+# Resource Quotas for Production namespace (local)
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: production-quota
+  namespace: production
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: "2Gi"
+    limits.cpu: "2"
+    limits.memory: "4Gi"
+    pods: "20"
+    services: "10"
+    persistentvolumeclaims: "5"
+
+---
+# LimitRange for Development namespace
+# Set default resource requests/limits for containers
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: development-limitrange
+  namespace: development
+spec:
+  limits:
+  # Container defaults
+  - type: Container
+    default:
+      cpu: "200m"            # Default CPU limit
+      memory: "256Mi"        # Default memory limit
+    defaultRequest:
+      cpu: "50m"             # Default CPU request
+      memory: "64Mi"         # Default memory request
+    max:
+      cpu: "2"               # Max CPU per container
+      memory: "4Gi"          # Max memory per container
+    min:
+      cpu: "10m"             # Min CPU per container
+      memory: "32Mi"         # Min memory per container
+
+  # Pod defaults
+  - type: Pod
+    max:
+      cpu: "4"               # Max CPU per pod
+      memory: "8Gi"          # Max memory per pod
+
+---
+# LimitRange for Staging namespace
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: staging-limitrange
+  namespace: staging
+spec:
+  limits:
+  - type: Container
+    default:
+      cpu: "100m"
+      memory: "128Mi"
+    defaultRequest:
+      cpu: "25m"
+      memory: "32Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+    min:
+      cpu: "10m"
+      memory: "32Mi"
+  - type: Pod
+    max:
+      cpu: "2"
+      memory: "4Gi"
+
+---
+# LimitRange for Production namespace (local)
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: production-limitrange
+  namespace: production
+spec:
+  limits:
+  - type: Container
+    default:
+      cpu: "100m"
+      memory: "128Mi"
+    defaultRequest:
+      cpu: "25m"
+      memory: "32Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+    min:
+      cpu: "10m"
+      memory: "32Mi"
+  - type: Pod
+    max:
+      cpu: "2"
+      memory: "4Gi"

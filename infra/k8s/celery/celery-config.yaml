@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: celery-config
+  namespace: development
+  labels:
+    app: celery
+data:
+  REDIS_URL: "redis://redis.development.svc.cluster.local:6379/0"
+  CELERY_BROKER_URL: "redis://redis.development.svc.cluster.local:6379/0"
+  CELERY_RESULT_BACKEND: "redis://redis.development.svc.cluster.local:6379/0"
+  CELERY_TIMEZONE: "Asia/Seoul"
+  CELERY_ENABLE_UTC: "true"
+  # Database
+  DATABASE_URL: "postgresql+asyncpg://trading_admin:trading_dev_password_2026@postgres.development.svc.cluster.local:5432/trading_system"
+  # App Settings
+  APP_NAME: "UltimateTradingSystem"
+  DEBUG: "false"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: celery-secrets
+  namespace: development
+  labels:
+    app: celery
+type: Opaque
+stringData:
+  JWT_SECRET_KEY: "production-super-secret-key-change-this"
+  POLYGON_API_KEY: "your-polygon-api-key"
+  UPBIT_ACCESS_KEY: "your-upbit-access-key"
+  UPBIT_SECRET_KEY: "your-upbit-secret-key"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: flower-secrets
+  namespace: development
+  labels:
+    app: flower
+type: Opaque
+stringData:
+  FLOWER_BASIC_AUTH: "admin:flower_admin_2026"
